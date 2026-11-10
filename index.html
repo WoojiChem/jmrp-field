@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>우지 현장</title>
+<!-- 현장 웹 (2026-11-10, JMRP 94_field_web.sql · Edge Function field-web): 재고 조회 · 입고 확인 · 설비 점검·고장 — 사진과 함께.
+     비밀 없음: 로그인 · 역할 · 업무 규칙 · 기록은 모두 서버 (DB 함수).
+     2단계 (95_field_web2.sql): 생산 실적 (생산 역할) · 출하 확정 (창고 역할) — 앱과 같은 DB 함수 wo_complete · shp_post -->
+<style>
+  :root { --bg:#f3f5f8; --card:#fff; --ink:#1f2933; --muted:#66727f; --line:#d9dee4; --brand:#17365d; --brand2:#24507f;
+          --ok:#1b7f4b; --warn:#b36b00; --bad:#c62828; --chip:#eef3f9; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 -apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif; padding-bottom:70px; }
+  header { background:var(--brand); color:#fff; padding:10px 14px; display:flex; align-items:center; gap:8px; position:sticky; top:0; z-index:5; }
+  header h1 { font-size:17px; margin:0; flex:1; }
+  header small { opacity:.85; font-size:12px; }
+  header button { background:none; border:1px solid rgba(255,255,255,.4); color:#fff; border-radius:6px; padding:4px 10px; font:inherit; font-size:13px; }
+  .dev { background:#c65911; color:#fff; font-size:11px; padding:1px 6px; border-radius:4px; margin-left:4px; }
+  main { max-width:620px; margin:0 auto; padding:10px 12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin:10px 0; }
+  h2 { font-size:17px; margin:0 0 8px; color:var(--brand); }
+  label { display:block; font-size:14px; color:var(--muted); margin:10px 0 4px; }
+  input, select, textarea { width:100%; font:inherit; padding:11px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
+  textarea { min-height:70px; }
+  button { font:inherit; border:0; border-radius:8px; padding:11px 14px; cursor:pointer; }
+  .btn { background:var(--brand); color:#fff; font-weight:700; width:100%; margin-top:12px; padding:13px; }
+  .btn:disabled { opacity:.5; }
+  .btn2 { background:var(--chip); color:var(--brand); font-weight:600; }
+  .row { display:flex; gap:8px; } .row > * { flex:1; }
+  .list { list-style:none; margin:0; padding:0; }
+  .list li { padding:11px 4px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .list li:last-child { border-bottom:none; }
+  .list .t { font-weight:600; } .list .s { font-size:13px; color:var(--muted); }
+  .qty { float:right; font-weight:700; color:var(--brand); }
+  .muted { color:var(--muted); font-size:13px; }
+  .badge { display:inline-block; padding:0 7px; border-radius:9px; font-size:12px; font-weight:700; background:var(--chip); color:var(--brand2); }
+  .b-QUAR, .b-HOLD { background:#fff1c2; color:var(--warn); } .b-REL { background:#d4f2da; color:var(--ok); } .b-REJ { background:#ffe1e4; color:var(--bad); }
+  .msg { padding:10px 12px; border-radius:8px; margin:10px 0; white-space:pre-line; } .msg.ok { background:#d4f2da; color:var(--ok); } .msg.err { background:#ffe1e4; color:var(--bad); }
+  nav.tabs { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--line); display:flex; z-index:5; padding-bottom:env(safe-area-inset-bottom); }
+  nav.tabs button { flex:1; background:none; padding:9px 0 8px; font-size:13px; color:var(--muted); border-radius:0; }
+  nav.tabs button b { display:block; font-size:20px; line-height:1.1; }
+  nav.tabs button.on { color:var(--brand); font-weight:700; }
+  .photos { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .photos img { width:76px; height:76px; object-fit:cover; border-radius:6px; border:1px solid var(--line); }
+  .shot { display:block; text-align:center; border:2px dashed var(--brand2); border-radius:10px; padding:14px; color:var(--brand2); font-weight:700; margin-top:10px; position:relative; }
+  .shot input { position:absolute; inset:0; opacity:0; }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding:4px 0; }
+  .chips button { background:var(--chip); color:var(--brand); padding:6px 12px; border-radius:16px; font-size:14px; white-space:nowrap; }
+  .chips button.on { background:var(--brand); color:#fff; }
+  table.kv { width:100%; border-collapse:collapse; font-size:14px; } table.kv td { padding:6px 4px; border-bottom:1px solid var(--line); vertical-align:top; }
+  .back { background:none; color:var(--brand2); padding:4px 0; font-weight:600; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:20; display:flex; align-items:center; justify-content:center; }
+  .modal img { max-width:96vw; max-height:90vh; }
+  .tiles { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .tile .k { font-size:13px; color:var(--muted); } .tile .v { font-size:22px; font-weight:700; color:var(--ink); line-height:1.25; } .tile .s { font-size:12px; color:var(--muted); }
+  .bars { width:100%; height:auto; display:block; } .bars g:hover path.b { fill:var(--brand) !important; }
+  .bars text { font-size:10px; fill:var(--muted); } .bars line { stroke:var(--line); stroke-width:1; }
+  .alert-n { float:right; font-weight:700; min-width:28px; text-align:right; } .alert-n.on { color:var(--bad); }
+  .thumbs { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; } .thumbs div { font-size:11px; color:var(--muted); cursor:pointer; }
+  .thumbs img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:6px; border:1px solid var(--line); display:block; background:var(--chip); }
+  .thumbs .nop { width:100%; aspect-ratio:4/3; border-radius:6px; border:1px dashed var(--line); display:flex; align-items:center; justify-content:center; text-align:center; padding:4px; }
+</style>
+</head>
+<body>
+<header><h1>우지 현장<span class="dev" id="devflag" hidden>개발</span><br><small id="who"></small></h1><button id="logout" hidden>로그아웃</button></header>
+<main id="main"><div class="card muted">불러오는 중…</div></main>
+<nav class="tabs" id="tabs" hidden></nav>
+<script>
+"use strict";
+const PROD_API = "https://amietbxergoqrdlwhsji.supabase.co/functions/v1/field-web";
+const DEV_API = "https://gajxnrxmhnhapfclgsax.supabase.co/functions/v1/field-web";
+const DEV = (() => { try { const q = new URLSearchParams(location.search).get("dev"); if (q === "1") sessionStorage.setItem("fd_dev", "1");
+  if (q === "0") sessionStorage.removeItem("fd_dev"); return sessionStorage.getItem("fd_dev") === "1"; } catch (e) { return false; } })();
+const API = DEV ? DEV_API : PROD_API, KEY = DEV ? "fd_token_dev" : "fd_token";
+const $m = document.getElementById("main");
+let token = (() => { try { return localStorage.getItem(KEY); } catch (e) { return null; } })();
+const TAB0 = (() => { try { return new URLSearchParams(location.search).get("tab") || ""; } catch (e) { return ""; } })();   // ?tab=dash (앱 메뉴)
+let B = null, tab = TAB0 || "stock";
+const store = (v) => { try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) { /* */ } };
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n.toLocaleString("ko-KR", { maximumFractionDigits: 3 }) : ""; };
+const d = (v) => (v ? String(v).slice(0, 10) : "");
+const dt = (v) => (v ? String(v).slice(0, 16).replace("T", " ") : "");
+const LOTST = { QUAR: "판정 대기", HOLD: "보류", REL: "사용 가능", REJ: "불합격" };
+const RES = [["PASS", "적합"], ["ADJ", "조정 후 적합"], ["FAIL", "부적합"]];
+function msg(t, ok) { const el = document.getElementById("msg"); if (el) { el.className = "msg " + (ok ? "ok" : "err"); el.textContent = t; el.hidden = !t; el.scrollIntoView({ block: "nearest" }); } }
+
+async function call(action, body) {
+  let r;
+  try { r = await fetch(API, { method: "POST", headers: { "content-type": "application/json", ...(token ? { "x-fd-token": token } : {}) }, body: JSON.stringify({ action, ...body }) }); }
+  catch (e) { throw new Error("인터넷 연결을 확인하세요."); }
+  let j = {}; try { j = await r.json(); } catch (e) { /* */ }
+  if (r.status === 401) { token = null; store(null); B = null; login(j.msg || "다시 로그인하세요."); throw new Error(""); }
+  if (!r.ok) throw new Error(j.msg || "잠시 뒤 다시 하세요.");
+  return j;
+}
+const api = (op, p) => call("api", { op, p: p || {} });
+
+// ── 로그인 ──
+function login(err) {
+  document.getElementById("tabs").hidden = true; document.getElementById("logout").hidden = true; document.getElementById("who").textContent = "";
+  $m.innerHTML = `<div class="card"><h2>로그인</h2><p class="muted">JMRP 아이디 · 비밀번호 그대로 (앱 새 판에 한 번 로그인한 뒤부터 됩니다)</p>
+    ${err ? `<div class="msg err">${esc(err)}</div>` : ""}
+    <form id="f"><label>아이디</label><input name="login" autocomplete="username" autocapitalize="off" required>
+    <label>비밀번호</label><input name="password" type="password" autocomplete="current-password" required><button class="btn">로그인</button></form></div>`;
+  document.getElementById("f").onsubmit = async (e) => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); const btn = e.target.querySelector("button"); btn.disabled = true;
+    try { const r = await call("login", f); if (!r.ok) { login(r.msg); return; } token = r.token; store(token); await start(); }
+    catch (x) { if (x.message) login(x.message); }
+  };
+}
+async function start() {
+  document.getElementById("devflag").hidden = !DEV;
+  if (!token) { login(); return; }
+  try { B = await api("boot"); } catch (e) { if (e.message) login(e.message); return; }
+  document.getElementById("who").textContent = `${B.name} (${B.login})`;
+  document.getElementById("logout").hidden = false;
+  const tabs = [["stock", "📦", "재고"]];
+  if (B.can.rcv) tabs.push(["rcv", "📥", "입고"]);
+  if (B.can.wo) tabs.push(["wo", "🏭", "생산"]);
+  if (B.can.shp) tabs.push(["shp", "🚚", "출하"]);
+  if (B.can.eq) tabs.push(["eq", "🔧", "설비"]);
+  tabs.push(["mine", "🗂", "내 기록"]);
+  if (B.can.dash) tabs.unshift(["dash", "📊", "경영"]);
+  if (!tabs.some((x) => x[0] === tab)) tab = B.can.dash && !TAB0 ? "dash" : "stock";
+  const nav = document.getElementById("tabs");
+  nav.innerHTML = tabs.map(([k, i, t]) => `<button data-t="${k}"><b>${i}</b>${t}</button>`).join("");
+  nav.hidden = false;
+  nav.querySelectorAll("button").forEach((b) => { b.onclick = () => go(b.dataset.t); });
+  go(tab);
+}
+document.getElementById("logout").onclick = async () => { try { await call("logout", {}); } catch (e) { /* */ } token = null; store(null); login(); };
+function go(t) { tab = t; document.querySelectorAll("nav.tabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === t)); window.scrollTo(0, 0);
+  (({ dash: viewDash, stock: viewStock, rcv: viewRcv, wo: viewWo, shp: viewShp, eq: viewEq, mine: viewMine })[t] || viewStock)(); }
+
+// ── 사진 · 사유 (모든 입력 공통) ──
+function photoBox() {
+  return `<label class="shot">📷 사진 찍기 · 고르기 (필수)<input type="file" id="ph" accept="image/*" capture="environment" multiple></label>
+    <div class="photos" id="phv"></div>
+    <div id="nophoto"><label>사진 없이 넘기는 사유 (사진이 없을 때만)</label>
+      <select id="nr"><option value="">— 사진을 찍으면 고르지 않아도 됨 —</option>${B.reasons.map((r) => `<option value="${r.code}" data-n="${r.need_note ? 1 : 0}">${esc(r.name)}</option>`).join("")}</select>
+      <input id="nn" placeholder="사유 내용" hidden maxlength="200"></div>`;
+}
+let shots = [];
+function bindPhotoBox() {
+  shots = [];
+  const ph = document.getElementById("ph"), v = document.getElementById("phv"), nr = document.getElementById("nr"), nn = document.getElementById("nn");
+  ph.onchange = () => { shots = shots.concat([...ph.files]).slice(0, 10); ph.value = "";
+    v.innerHTML = shots.map((f, i) => `<img src="${URL.createObjectURL(f)}" data-i="${i}" alt="">`).join("") + (shots.length ? ` <button type="button" class="btn2" id="phc">지우기</button>` : "");
+    document.getElementById("nophoto").hidden = shots.length > 0;
+    const c = document.getElementById("phc"); if (c) c.onclick = () => { shots = []; v.innerHTML = ""; document.getElementById("nophoto").hidden = false; }; };
+  nr.onchange = () => { nn.hidden = !(nr.selectedOptions[0] && nr.selectedOptions[0].dataset.n === "1"); };
+}
+function photoFields() {
+  if (shots.length) return { photo_count: shots.length };
+  const nr = document.getElementById("nr").value;
+  if (!nr) throw new Error("사진을 찍거나, 사진 없이 넘기는 사유를 고르세요.");
+  return { photo_count: 0, nophoto_reason: nr, nophoto_note: document.getElementById("nn").value };
+}
+async function decode(f) { if (window.createImageBitmap) { try { return await createImageBitmap(f, { imageOrientation: "from-image" }); } catch (e) { /* */ } }
+  return await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("사진을 읽을 수 없습니다.")); i.src = URL.createObjectURL(f); }); }
+function shrink(img, side, q) { const k = Math.min(1, side / Math.max(img.width, img.height)); const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k)); const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  return { data: c.toDataURL("image/jpeg", q).split(",")[1], w: c.width, h: c.height }; }
+async function upload(eventId, btn) {
+  let n = 0; const errs = [];
+  for (const f of shots) {
+    btn.textContent = `사진 올리는 중 ${n + 1} / ${shots.length}…`;
+    try { const img = await decode(f); const a = shrink(img, 1600, 0.85), t = shrink(img, 400, 0.8);
+      await call("photo", { event_id: eventId, image: a.data, thumb: t.data, width: a.w, height: a.h, orig_name: (f.name || "").slice(0, 200), orig_bytes: f.size }); n++; }
+    catch (e) { if (e.message) errs.push(e.message); }
+  }
+  return { n, errs };
+}
+async function save(op, p, btn, done) {
+  btn.disabled = true; const label = btn.textContent;
+  try {
+    const r = await api(op, { ...p, ...photoFields() });
+    let t = r.msg;
+    if (shots.length) { const u = await upload(r.event_id, btn); t += ` · 사진 ${u.n}장`; if (u.errs.length) t += ` (실패 ${u.errs.length}: ${u.errs[0]})`; }
+    done(t);
+  } catch (e) { if (e.message) msg(e.message, false); btn.disabled = false; btn.textContent = label; }
+}
+
+// ── 재고 ──
+let stockQ = { q: "", gl: "", loc: "" };
+async function viewStock() {
+  $m.innerHTML = `<div class="card"><h2>재고 조회</h2><div class="row"><input id="q" placeholder="품목 코드 · 이름 · LOT (스캐너도 됨)" value="${esc(stockQ.q)}"></div>
+    <div class="chips" id="gl"></div><select id="loc" style="margin-top:6px"><option value="">모든 위치</option></select>
+    <div class="muted" id="cnt" style="margin-top:6px"></div></div><div class="card"><ul class="list" id="ls"><li class="muted">불러오는 중…</li></ul></div>`;
+  const load = async () => {
+    try {
+      const r = await api("stock", stockQ);
+      document.getElementById("cnt").textContent = `${r.total}개 품목` + (r.total > r.rows.length ? ` (앞 ${r.rows.length}개)` : "");
+      const sel = document.getElementById("loc");
+      if (sel.options.length === 1) { sel.innerHTML += r.locs.map((l) => `<option value="${esc(l.loc_code)}">${esc(l.loc_code)} ${esc(l.loc_name || "")}</option>`).join(""); sel.value = stockQ.loc; }
+      const gls = [["", "전체"], ["X999", "원료"], ["P999", "부자재"], ["F999", "반제품"], ["M999", "완제품"]];
+      document.getElementById("gl").innerHTML = gls.map(([v, t]) => `<button data-g="${v}" class="${stockQ.gl === v ? "on" : ""}">${t}</button>`).join("");
+      document.querySelectorAll("#gl button").forEach((b) => { b.onclick = () => { stockQ.gl = b.dataset.g; load(); }; });
+      document.getElementById("ls").innerHTML = r.rows.map((x) => `<li data-c="${esc(x.code)}"><span class="qty">${num(x.qty)} ${esc(x.um || "")}</span>
+        <div class="t">${esc(x.code)} ${esc(x.descre || "")}</div><div class="s">${esc(x.gl || "")} · 위치 ${x.n_loc}${x.n_lot ? " · LOT " + x.n_lot : ""} · 최근 ${d(x.last_txn_dt)}</div></li>`).join("")
+        || '<li class="muted">재고가 있는 품목이 없습니다.</li>';
+      document.querySelectorAll("#ls li[data-c]").forEach((li) => { li.onclick = () => viewItem(li.dataset.c); });
+    } catch (e) { if (e.message) document.getElementById("ls").innerHTML = `<li class="msg err">${esc(e.message)}</li>`; }
+  };
+  let t0; document.getElementById("q").oninput = (e) => { clearTimeout(t0); t0 = setTimeout(() => { stockQ.q = e.target.value.trim(); load(); }, 350); };
+  document.getElementById("loc").onchange = (e) => { stockQ.loc = e.target.value; load(); };
+  load();
+}
+async function viewItem(code) {
+  $m.innerHTML = `<button class="back" id="bk">← 재고 목록</button><div id="msg" class="msg" hidden></div><div class="card muted">불러오는 중…</div>`;
+  document.getElementById("bk").onclick = viewStock;
+  try {
+    const r = await api("stock_item", { code });
+    const it = r.item || { code };
+    $m.innerHTML = `<button class="back" id="bk">← 재고 목록</button><div class="card"><h2>${esc(it.code)} ${esc(it.descre || "")}</h2>
+      <div class="muted">${esc(it.gl || "")} · 단위 ${esc(it.um || "")}</div>
+      <table class="kv">${r.rows.map((x) => `<tr><td>${esc(x.loc_code)}<div class="muted">${esc(x.loc_name || "")}</div></td>
+        <td>${x.lot_no ? esc(x.lot_no) + (x.lot_status ? ` <span class="badge b-${esc(x.lot_status)}">${esc(LOTST[x.lot_status] || x.lot_status)}</span>` : "") : '<span class="muted">LOT 없음</span>'}
+        ${x.expiry_dt ? `<div class="muted">사용기한 ${d(x.expiry_dt)}</div>` : ""}</td><td style="text-align:right;font-weight:700">${num(x.qty)}</td></tr>`).join("")
+        || '<tr><td class="muted">재고 없음</td></tr>'}</table></div>
+      <div class="card"><h2>최근 입출고</h2><table class="kv">${r.txns.map((x) => `<tr><td>${d(x.txn_dt)}</td><td>${esc(x.txn_type)}${x.lot_no ? `<div class="muted">${esc(x.lot_no)}</div>` : ""}</td>
+        <td class="muted">${esc(x.ref_no || "")}</td><td style="text-align:right">${num(x.qty)}</td></tr>`).join("") || '<tr><td class="muted">없음</td></tr>'}</table></div>`;
+    document.getElementById("bk").onclick = viewStock;
+  } catch (e) { if (e.message) msg(e.message, false); }
+}
+
+// ── 입고 확인 ──
+async function viewRcv(note) {
+  $m.innerHTML = `${note ? `<div class="msg ok">${esc(note)}</div>` : ""}<div class="card"><h2>입고 확인 — 미입고 PO</h2>
+    <input id="q" placeholder="PO 번호 · 품목 · 공급사"></div><div class="card"><ul class="list" id="ls"><li class="muted">불러오는 중…</li></ul></div>`;
+  const load = async (q) => {
+    try { const r = await api("rcv_lines", { q });
+      document.getElementById("ls").innerHTML = r.map((x) => `<li data-i="${x.id}"><span class="qty">${num(x.open_qty)} ${esc(x.poum)}</span>
+        <div class="t">PO ${x.pono}-${x.poln} ${esc(x.code)} ${esc(x.descre || "")}</div><div class="s">${esc(x.vendorname || x.vendor)} · 요청 ${d(x.request_dt)}${x.po_status === "CRT" ? " · <b>미확정 PO</b>" : ""}</div></li>`).join("")
+        || '<li class="muted">미입고 PO 가 없습니다.</li>';
+      document.querySelectorAll("#ls li[data-i]").forEach((li) => { li.onclick = () => rcvForm(r.find((x) => String(x.id) === li.dataset.i)); });
+    } catch (e) { if (e.message) document.getElementById("ls").innerHTML = `<li class="msg err">${esc(e.message)}</li>`; }
+  };
+  let t0; document.getElementById("q").oninput = (e) => { clearTimeout(t0); t0 = setTimeout(() => load(e.target.value.trim()), 350); };
+  load("");
+}
+function rcvForm(x) {
+  $m.innerHTML = `<button class="back" id="bk">← 미입고 PO</button><div class="card"><h2>PO ${x.pono}-${x.poln} 입고</h2>
+    <div><b>${esc(x.code)}</b> ${esc(x.descre || "")}</div><div class="muted">${esc(x.vendorname || x.vendor)} · 주문 ${num(x.order_qty)} · 입고 ${num(x.received_qty)} · 남음 ${num(x.open_qty)} ${esc(x.poum)}</div>
+    <div id="msg" class="msg" hidden></div>
+    <label>입고 수량 (${esc(x.poum)})</label><input id="qty" type="number" inputmode="decimal" step="any" value="${Number(x.open_qty)}">
+    <div class="row"><div><label>입고일</label><input id="dt" type="date" value="${B.today}" max="${B.today}"></div>
+      <div><label>LOT (비우면 자동)</label><input id="lot" maxlength="30"></div></div>
+    <label>메모 (포장 상태 · 거래명세서 등)</label><input id="rm" maxlength="255">
+    ${photoBox()}<button class="btn" id="sv">입고 확인</button></div>`;
+  document.getElementById("bk").onclick = () => viewRcv();
+  bindPhotoBox();
+  document.getElementById("sv").onclick = (e) => save("rcv_add", { line_id: x.id, qty: document.getElementById("qty").value, receipt_dt: document.getElementById("dt").value,
+    lot_no: document.getElementById("lot").value, remark: document.getElementById("rm").value }, e.target, (t) => viewRcv(t));
+}
+
+// ── 생산 실적 (95 — 앱과 같은 DB 함수 wo_complete) ──
+async function viewWo(note) {
+  $m.innerHTML = `${note ? `<div class="msg ok">${esc(note)}</div>` : ""}<div class="card"><h2>생산 실적 — 작업지시</h2>
+    <input id="q" placeholder="작업지시 번호 · 품목 · 작업장"></div><div class="card"><ul class="list" id="ls"><li class="muted">불러오는 중…</li></ul></div>`;
+  const load = async (q) => {
+    try { const r = await api("wo_list", { q });
+      document.getElementById("ls").innerHTML = r.map((x) => `<li data-i="${x.id}"><span class="qty">남음 ${num(x.remain_qty)} ${esc(x.um || "")}</span>
+        <div class="t">WO ${x.wo_no} ${esc(x.fcode)} ${esc(x.descre || "")}</div>
+        <div class="s"><span class="badge">${esc(x.status_name || x.status)}</span> ${esc(x.wc_name || x.wc_code || "")} · 시작 ${d(x.start_dt)} · 납기 ${d(x.due_dt)} · 실적 ${num(x.completed_qty)} / ${num(x.plan_qty)}</div></li>`).join("")
+        || '<li class="muted">실적을 올릴 작업지시 (릴리즈 · 생산중) 가 없습니다.</li>';
+      document.querySelectorAll("#ls li[data-i]").forEach((li) => { li.onclick = () => woForm(r.find((x) => String(x.id) === li.dataset.i)); });
+    } catch (e) { if (e.message) document.getElementById("ls").innerHTML = `<li class="msg err">${esc(e.message)}</li>`; }
+  };
+  let t0; document.getElementById("q").oninput = (e) => { clearTimeout(t0); t0 = setTimeout(() => load(e.target.value.trim()), 350); };
+  load("");
+}
+function woForm(x) {
+  const um = esc(x.um || "");
+  $m.innerHTML = `<button class="back" id="bk">← 작업지시</button><div class="card"><h2>WO ${x.wo_no} 실적</h2>
+    <div><b>${esc(x.fcode)}</b> ${esc(x.descre || "")}</div>
+    <div class="muted">지시 ${num(x.plan_qty)} · 실적 ${num(x.completed_qty)} · 불량 ${num(x.scrap_qty)} · 남음 ${num(x.remain_qty)} ${um}${x.wc_name ? " · " + esc(x.wc_name) : ""}</div>
+    <div id="msg" class="msg" hidden></div>
+    <div class="row"><div><label>양품 (${um})</label><input id="gd" type="number" inputmode="decimal" step="any" min="0" value="${Math.max(0, Number(x.remain_qty) || 0)}"></div>
+      <div><label>불량 (${um})</label><input id="sc" type="number" inputmode="decimal" step="any" min="0" placeholder="0"></div></div>
+    <div class="row"><div><label>실적일</label><input id="dt" type="date" value="${B.today}" max="${B.today}"></div>
+      <div><label>생산 LOT</label><input id="lot" maxlength="30"></div></div>
+    <label>메모</label><input id="rm" maxlength="255">
+    <label>자동 차감 부품 (백플러시)</label><table class="kv" id="bf"><tr><td class="muted">계산 중…</td></tr></table>
+    <div class="muted" style="margin-top:6px">지시 수량을 넘는 실적은 JMRP 앱에서만 올릴 수 있습니다.</div>
+    ${photoBox()}<button class="btn" id="sv">실적 기록</button></div>`;
+  document.getElementById("bk").onclick = () => viewWo();
+  bindPhotoBox();
+  const gd = document.getElementById("gd"), sc = document.getElementById("sc");
+  const pv = async () => {
+    try { const r = await api("wo_item", { id: x.id, good: gd.value, scrap: sc.value });
+      document.getElementById("bf").innerHTML = r.comps.map((c) => `<tr><td>${esc(c.ccode)}<div class="muted">${esc(c.descre || "")}</div></td>
+        <td style="text-align:right;font-weight:700">${num(c.qty)} ${esc(c.um || "")}</td></tr>`).join("") || '<tr><td class="muted">자동 차감 부품 없음</td></tr>';
+    } catch (e) { if (e.message) document.getElementById("bf").innerHTML = `<tr><td class="msg err">${esc(e.message)}</td></tr>`; }
+  };
+  let t0; [gd, sc].forEach((el) => { el.oninput = () => { clearTimeout(t0); t0 = setTimeout(pv, 400); }; });
+  pv();
+  document.getElementById("sv").onclick = (e) => save("wo_add", { wo_id: x.id, good: gd.value, scrap: sc.value, txn_dt: document.getElementById("dt").value,
+    lot_no: document.getElementById("lot").value, remark: document.getElementById("rm").value }, e.target, (t) => viewWo(t));
+}
+
+// ── 출하 확정 (95 — 앱과 같은 DB 함수 shp_post) ──
+const shortOf = (l) => Number(l.stock_qty) + 0.000001 < Number(l.qty);
+async function viewShp(note) {
+  $m.innerHTML = `${note ? `<div class="msg ok">${esc(note)}</div>` : ""}<div class="card"><h2>출하 확정 — 작성된 출하</h2>
+    <input id="q" placeholder="출하 번호 · 고객 · 품목"></div><div class="card"><ul class="list" id="ls"><li class="muted">불러오는 중…</li></ul></div>`;
+  const load = async (q) => {
+    try { const r = await api("shp_list", { q });
+      document.getElementById("ls").innerHTML = r.map((x) => { const sh = x.lines.filter(shortOf).length;
+        return `<li data-i="${x.id}"><span class="qty">${x.line_cnt}줄</span>
+        <div class="t">출하 ${x.ship_no} ${esc(x.customer_name || x.customer)}</div>
+        <div class="s">출하일 ${d(x.ship_dt)} · ${esc(x.lines.slice(0, 2).map((l) => l.code).join(", "))}${x.lines.length > 2 ? " …" : ""}${sh ? ` · <b style="color:var(--bad)">재고 모자람 ${sh}줄</b>` : ""}</div></li>`; }).join("")
+        || '<li class="muted">확정할 출하 (작성 상태) 가 없습니다. 출하 문서는 JMRP 앱에서 만듭니다.</li>';
+      document.querySelectorAll("#ls li[data-i]").forEach((li) => { li.onclick = () => shpForm(r.find((x) => String(x.id) === li.dataset.i)); });
+    } catch (e) { if (e.message) document.getElementById("ls").innerHTML = `<li class="msg err">${esc(e.message)}</li>`; }
+  };
+  let t0; document.getElementById("q").oninput = (e) => { clearTimeout(t0); t0 = setTimeout(() => load(e.target.value.trim()), 350); };
+  load("");
+}
+function shpForm(x) {
+  const day = d(x.ship_dt) && d(x.ship_dt) <= B.today ? d(x.ship_dt) : B.today;
+  const sh = x.lines.filter(shortOf).length;
+  $m.innerHTML = `<button class="back" id="bk">← 출하 목록</button><div class="card"><h2>출하 ${x.ship_no} 확정</h2>
+    <div><b>${esc(x.customer_name || x.customer)}</b>${x.ship_to ? ` · ${esc(x.ship_to)}` : ""}</div>
+    <div class="muted">출하 예정 ${d(x.ship_dt)}${x.ref_no ? " · 참조 " + esc(x.ref_no) : ""}${x.remark ? " · " + esc(x.remark) : ""}</div>
+    <div id="msg" class="msg" hidden></div>
+    <table class="kv">${x.lines.map((l) => `<tr><td>${esc(l.code)}<div class="muted">${esc(l.descre || "")}</div><div class="muted">${esc(l.loc_code || "")} · LOT ${esc(l.lot_no || "-")}</div></td>
+      <td style="text-align:right"><b>${num(l.qty)} ${esc(l.um || "")}</b><div class="muted" style="${shortOf(l) ? "color:var(--bad);font-weight:700" : ""}">재고 ${num(l.stock_qty)}</div></td></tr>`).join("")}</table>
+    ${sh ? `<div class="msg err">재고가 모자란 줄이 ${sh}개 있습니다 — 그대로는 확정되지 않습니다.</div>` : ""}
+    <label>출하일</label><input id="dt" type="date" value="${day}" max="${B.today}">
+    ${photoBox()}<button class="btn" id="sv">출하 확정</button></div>`;
+  document.getElementById("bk").onclick = () => viewShp();
+  bindPhotoBox();
+  document.getElementById("sv").onclick = (e) => save("shp_add", { header_id: x.id, ship_dt: document.getElementById("dt").value }, e.target, (t) => viewShp(t));
+}
+
+// ── 설비 ──
+async function viewEq(note) {
+  $m.innerHTML = `${note ? `<div class="msg ok">${esc(note)}</div>` : ""}<div id="msg" class="msg" hidden></div><div class="card"><h2>열린 고장 · 부적합</h2><ul class="list" id="op"><li class="muted">불러오는 중…</li></ul></div>
+    <div class="card"><h2>설비 찾기 → 점검 · 고장 기록</h2><input id="q" placeholder="설비 번호 · 이름 · 위치"><ul class="list" id="ls"></ul></div>`;
+  const load = async (q) => {
+    try { const r = await api("eq_list", { q });
+      document.getElementById("op").innerHTML = r.open.map((o) => `<li data-o="${o.id}"><div class="t">${esc(o.tag_no)} ${esc(o.eq_name)} — ${esc(o.kind_name)}</div>
+        <div class="s">${esc(o.rec_no)} · ${d(o.rec_date)} · ${esc(o.result_name)} · ${esc(o.description || "")}</div></li>`).join("") || '<li class="muted">없음</li>';
+      document.querySelectorAll("#op li[data-o]").forEach((li) => { const o = r.open.find((y) => String(y.id) === li.dataset.o);
+        li.onclick = () => { if (o.brk_status === "O") doneForm(o); else msg("부적합은 JMRP 설비 이력 화면에서 처리하세요.", false); }; });
+      document.getElementById("ls").innerHTML = r.rows.map((e) => `<li data-t="${esc(e.tag_no)}"><div class="t">${esc(e.tag_no)} ${esc(e.eq_name)}</div>
+        <div class="s">${esc(e.location || e.line_system || "")} · ${esc(e.status)}${e.n_open ? ` · <b>열린 문제 ${e.n_open}</b>` : ""}</div></li>`).join("") || '<li class="muted">설비가 없습니다.</li>';
+      document.querySelectorAll("#ls li[data-t]").forEach((li) => { li.onclick = () => eqForm(r.rows.find((y) => y.tag_no === li.dataset.t)); });
+    } catch (e) { if (e.message) document.getElementById("ls").innerHTML = `<li class="msg err">${esc(e.message)}</li>`; }
+  };
+  let t0; document.getElementById("q").oninput = (e) => { clearTimeout(t0); t0 = setTimeout(() => load(e.target.value.trim()), 350); };
+  load("");
+}
+function eqForm(e) {
+  const kinds = [["INSP", "점검"], ["BRK", "고장"]].concat(B.can.cal ? [["CAL", "검교정"]] : []);
+  $m.innerHTML = `<button class="back" id="bk">← 설비</button><div class="card"><h2>${esc(e.tag_no)} ${esc(e.eq_name)}</h2><div class="muted">${esc(e.location || "")} · ${esc(e.status)}</div>
+    <div id="msg" class="msg" hidden></div>
+    <div class="chips" id="kd">${kinds.map(([k, t], i) => `<button data-k="${k}" class="${i === 0 ? "on" : ""}">${t}</button>`).join("")}</div>
+    <div id="resbox"><label>결과</label><select id="res">${RES.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></div>
+    <label id="dl">점검 내용</label><textarea id="ds" maxlength="1000"></textarea>
+    <label>조치</label><textarea id="ac" maxlength="1000"></textarea>
+    <div class="row"><div><label>정지 시간 (h)</label><input id="dh" type="number" inputmode="decimal" step="0.5" min="0"></div>
+      <div><label>날짜</label><input id="dt" type="date" value="${B.today}" max="${B.today}"></div></div>
+    ${photoBox()}<button class="btn" id="sv">기록</button></div>`;
+  document.getElementById("bk").onclick = () => viewEq();
+  let kind = "INSP";
+  document.querySelectorAll("#kd button").forEach((b) => { b.onclick = () => { kind = b.dataset.k;
+    document.querySelectorAll("#kd button").forEach((x) => x.classList.toggle("on", x === b));
+    document.getElementById("resbox").hidden = kind === "BRK"; document.getElementById("dl").textContent = kind === "BRK" ? "고장 내용" : "점검 내용"; }; });
+  bindPhotoBox();
+  document.getElementById("sv").onclick = (ev) => save("eq_add", { tag: e.tag_no, kind, result: document.getElementById("res").value,
+    description: document.getElementById("ds").value, action: document.getElementById("ac").value, down_h: document.getElementById("dh").value,
+    rec_date: document.getElementById("dt").value }, ev.target, (t) => viewEq(t));
+}
+function doneForm(o) {
+  $m.innerHTML = `<button class="back" id="bk">← 설비</button><div class="card"><h2>수리 완료 — ${esc(o.tag_no)} ${esc(o.eq_name)}</h2>
+    <div class="muted">${esc(o.rec_no)} · ${d(o.rec_date)} · ${esc(o.description || "")}</div><div id="msg" class="msg" hidden></div>
+    <label>수리 내용</label><textarea id="ac" maxlength="1000"></textarea>
+    <div class="row"><div><label>정지 시간 (h)</label><input id="dh" type="number" inputmode="decimal" step="0.5" min="0"></div>
+      <div><label>수리비 (원)</label><input id="co" type="number" inputmode="numeric" min="0"></div></div>
+    ${photoBox()}<button class="btn" id="sv">수리 완료</button></div>`;
+  document.getElementById("bk").onclick = () => viewEq();
+  bindPhotoBox();
+  document.getElementById("sv").onclick = (ev) => save("eq_done", { id: o.id, action: document.getElementById("ac").value, down_h: document.getElementById("dh").value,
+    cost: document.getElementById("co").value }, ev.target, (t) => viewEq(t));
+}
+
+// ── 내 기록 ──
+async function viewMine() {
+  $m.innerHTML = `<div id="msg" class="msg" hidden></div><div class="card"><h2>내 기록 (최근 40)</h2><ul class="list" id="ls"><li class="muted">불러오는 중…</li></ul></div>`;
+  try { const r = await api("mine");
+    document.getElementById("ls").innerHTML = r.events.map((e) => `<li data-e="${e.id}"><div class="t">${esc(e.kind_name)} · ${esc(e.ref_no || "")}</div>
+      <div class="s">${dt(e.created_at)} · ${esc(e.title || "")}</div><div class="s">${e.photo_cnt ? `📷 ${e.photo_cnt}장` + (e.photo_cnt < e.photo_expected ? ` (예정 ${e.photo_expected})` : "") : `사진 없음 — ${esc(e.nophoto_name || "")} ${esc(e.nophoto_note || "")}`}</div></li>`).join("")
+      || '<li class="muted">아직 없습니다.</li>';
+    document.querySelectorAll("#ls li[data-e]").forEach((li) => { li.onclick = () => viewEvent(li.dataset.e); });
+  } catch (e) { if (e.message) document.getElementById("ls").innerHTML = `<li class="msg err">${esc(e.message)}</li>`; }
+}
+async function viewEvent(id, back) {
+  try { const r = await api("event", { id: Number(id) }); const e = r.event;
+    $m.innerHTML = `<button class="back" id="bk">${back ? "← 경영 대시보드" : "← 내 기록"}</button><div class="card"><h2>${esc(e.kind_name)} · ${esc(e.ref_no || "")}</h2><div>${esc(e.title || "")}</div>
+      <div class="muted">${dt(e.created_at)} · ${esc(e.user_name || e.login)}</div>
+      ${r.photos.length ? `<div class="photos">${r.photos.map((p) => `<img src="${esc(p.thumb_url)}" data-big="${esc(p.url)}" alt="">`).join("")}</div>` : `<p class="muted">사진 없음 — ${esc(e.nophoto_name || "")} ${esc(e.nophoto_note || "")}</p>`}</div>`;
+    document.getElementById("bk").onclick = back || viewMine;
+    document.querySelectorAll("img[data-big]").forEach((im) => { im.onclick = () => { const m = document.createElement("div"); m.className = "modal";
+      m.innerHTML = `<img src="${esc(im.dataset.big)}" alt="">`; m.onclick = () => m.remove(); document.body.appendChild(m); }; });
+  } catch (x) { if (x.message) msg(x.message, false); }
+}
+
+// ── 경영 대시보드 (96 — 관리자 · 결재 역할) ──
+let dashDay = "";
+const won = (v) => { const n = Number(v) || 0; return Math.abs(n) >= 1e8 ? (n / 1e8).toLocaleString("ko-KR", { maximumFractionDigits: 2 }) + "억"
+  : Math.abs(n) >= 1e4 ? Math.round(n / 1e4).toLocaleString("ko-KR") + "만" : Math.round(n).toLocaleString("ko-KR"); };
+function bars(rows, key, unit) {                                      // 막대 하나 = 하루 (한 계열 — 제목이 이름), 마우스 · 손가락 = 날짜 · 값
+  const W = 320, H = 96, top = 14, bot = 16, n = rows.length, gap = 2, bw = Math.max(2, (W - gap * (n - 1)) / n);
+  const max = Math.max(1, ...rows.map((r) => Number(r[key]) || 0)), hi = rows.reduce((a, r, i) => ((Number(r[key]) || 0) > (Number(rows[a][key]) || 0) ? i : a), 0);
+  const ys = (v) => (H - bot) - ((H - bot - top) * v) / max;
+  const rect = (x, y, w, h) => { if (h < 0.5) return ""; const r = Math.min(4, w / 2, h);            // 위쪽 모서리만 둥글게 (바닥에 붙음)
+    return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`; };
+  return `<svg class="bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="${unit}">
+    <line x1="0" x2="${W}" y1="${H - bot}" y2="${H - bot}"></line>
+    ${rows.map((r, i) => { const v = Number(r[key]) || 0, x = i * (bw + gap), y = ys(v);
+      return `<g><title>${d(r.d)} : ${num(v)} ${unit}</title><rect x="${x}" y="${top}" width="${bw}" height="${H - bot - top}" fill="transparent"></rect>
+        <path class="b" d="${rect(x, y, bw, H - bot - y)}" style="fill:var(--brand2)"></path></g>`; }).join("")}
+    ${max > 1 || rows.some((r) => Number(r[key])) ? `<text x="${Math.min(W - 4, hi * (bw + gap) + bw / 2)}" y="${Math.max(10, ys(Number(rows[hi][key]) || 0) - 3)}" text-anchor="middle">${num(rows[hi][key])}</text>` : ""}
+    <text x="0" y="${H - 3}">${d(rows[0].d).slice(5)}</text><text x="${W}" y="${H - 3}" text-anchor="end">${d(rows[n - 1].d).slice(5)}</text></svg>`;
+}
+async function viewDash() {
+  $m.innerHTML = `<div class="card"><h2>경영 대시보드</h2><div class="row"><input id="dd" type="date" value="${dashDay || B.today}" max="${B.today}"><button class="btn2" id="dr" style="flex:0 0 auto">새로 고침</button></div>
+    <div class="muted" id="dnow"></div></div><div id="msg" class="msg" hidden></div><div id="db"><div class="card muted">불러오는 중…</div></div>`;
+  const load = async () => {
+    dashDay = document.getElementById("dd").value || B.today;
+    try {
+      const r = await api("dash", { day: dashDay }), k = r.kpi || {}, today = r.day === B.today;
+      document.getElementById("dnow").textContent = `${r.day}${today ? " (오늘)" : ""} · 이달 = ${r.month} 1일 ~ ${r.day} · ${r.now} 기준 · 금액 = 원 (생산 · 입고 = 표준원가, 매출 = 출하 단가)`;
+      const ph = new Map((r.photos || []).map((p) => [p.event_id, p]));
+      const sumPlan = r.prod.reduce((a, x) => a + (Number(x.plan_qty) || 0), 0), sumAct = r.prod.reduce((a, x) => a + (Number(x.act_qty) || 0), 0);
+      const alerts = (r.alerts || []), on = alerts.filter((a) => a.n > 0);
+      document.getElementById("db").innerHTML = `
+        <div class="tiles">
+          <div class="tile"><div class="k">생산 (${today ? "오늘" : "그날"})</div><div class="v">${num(k.prd_qty_day)}</div><div class="s">계획 ${num(sumPlan)} · ${won(k.prd_amt_day)}원</div></div>
+          <div class="tile"><div class="k">출하 (${today ? "오늘" : "그날"})</div><div class="v">${num(k.shp_cnt_day)}건</div><div class="s">${won(k.shp_amt_day)}원</div></div>
+          <div class="tile"><div class="k">입고 (${today ? "오늘" : "그날"})</div><div class="v">${num(k.rcv_cnt_day)}건</div><div class="s">${won(k.rcv_amt_day)}원</div></div>
+          <div class="tile"><div class="k">작업지시 (진행)</div><div class="v">${num(k.wo_open)}</div><div class="s">${k.wo_late ? `<b style="color:var(--bad)">납기 지남 ${num(k.wo_late)}</b>` : "납기 지남 없음"}</div></div>
+          <div class="tile"><div class="k">이달 매출 (출하)</div><div class="v">${won(k.shp_amt_mon)}원</div><div class="s">${num(k.shp_cnt_mon)}건${k.shp_fx_mon ? " · 외화 출하 빠짐" : ""}</div></div>
+          <div class="tile"><div class="k">이달 생산 · 입고</div><div class="v" style="font-size:17px">${won(k.prd_amt_mon)} · ${won(k.rcv_amt_mon)}</div><div class="s">원 (표준원가)</div></div>
+        </div>
+        <div class="card"><h2>확인할 일 ${on.length ? `<span class="badge" style="background:#ffe1e4;color:var(--bad)">${on.length}</span>` : ""}</h2><ul class="list">
+          ${alerts.map((a) => `<li style="cursor:default"><span class="alert-n ${a.n > 0 ? "on" : ""}">${num(a.n)}</span><div class="t" style="font-weight:${a.n > 0 ? 700 : 400}">${esc(a.label)}</div><div class="s">JMRP 앱 ${esc(a.menu)}</div></li>`).join("")}</ul></div>
+        <div class="card"><h2>생산 수량 — 14일</h2>${bars(r.trend, "prd", "생산 수량")}
+          <h2 style="margin-top:12px">출하 수량 — 14일</h2>${bars(r.trend, "shp", "출하 수량")}
+          <details style="margin-top:8px"><summary class="muted">표로 보기</summary><table class="kv"><tr><td class="muted">날짜</td><td class="muted" style="text-align:right">생산</td><td class="muted" style="text-align:right">출하</td><td class="muted" style="text-align:right">입고 건</td></tr>
+            ${r.trend.slice().reverse().map((t) => `<tr><td>${d(t.d)}</td><td style="text-align:right">${num(t.prd)}</td><td style="text-align:right">${num(t.shp)}</td><td style="text-align:right">${num(t.rcv)}</td></tr>`).join("")}</table></details></div>
+        <div class="card"><h2>생산 — 계획 대 실적</h2><table class="kv">${r.prod.map((x) => { const p = Number(x.plan_qty) || 0, a = Number(x.act_qty) || 0;
+            return `<tr><td>${esc(x.code)}<div class="muted">${esc(x.descre || "")}${x.lines ? " · " + esc(x.lines) : ""}</div></td>
+            <td style="text-align:right">${num(a)} / ${num(p)} ${esc(x.um || "")}${p ? `<div class="muted" style="${a < p ? "color:var(--warn);font-weight:700" : ""}">${Math.round((a / p) * 100)}%</div>` : '<div class="muted">계획 없음</div>'}</td></tr>`; }).join("")
+            || '<tr><td class="muted">생산 계획 · 실적이 없습니다.</td></tr>'}</table></div>
+        <div class="card"><h2>출하</h2><table class="kv">${r.ship.map((x) => `<tr><td>${x.ship_no} ${esc(x.customer || "")}<div class="muted">${x.n_items}품목${x.has_fx ? " · 외화" : ""}${x.no_price ? " · 단가 없는 줄" : ""}</div></td>
+            <td style="text-align:right">${num(x.qty)}<div class="muted">${won(x.amt_krw)}원</div></td></tr>`).join("") || '<tr><td class="muted">확정된 출하가 없습니다.</td></tr>'}</table></div>
+        <div class="card"><h2>재고 금액 (지금)</h2><table class="kv">${r.stock.map((s) => `<tr><td>${esc(s.name)}<div class="muted">${num(s.n_items)}품목${s.neg_items ? ` · <b style="color:var(--bad)">마이너스 ${s.neg_items}품목</b>` : ""}</div></td>
+            <td style="text-align:right;font-weight:700">${won(s.amount)}원</td></tr>`).join("") || '<tr><td class="muted">재고가 없습니다.</td></tr>'}
+            ${r.stock.length ? `<tr><td><b>합계</b></td><td style="text-align:right;font-weight:700">${won(r.stock.reduce((a, s) => a + (Number(s.amount) || 0), 0))}원</td></tr>` : ""}</table></div>
+        <div class="card"><h2>현장 기록 ${Object.entries(r.field_kinds || {}).map(([n, c]) => `<span class="badge">${esc(n)} ${c}</span>`).join(" ")}</h2>
+          <div class="thumbs">${r.field.map((e) => { const p = ph.get(e.id);
+            return `<div data-e="${e.id}">${p && p.thumb_url ? `<img src="${esc(p.thumb_url)}" alt="" loading="lazy">` : `<div class="nop">${e.photo_cnt ? `📷 ${e.photo_cnt}장` : `사진 없음<br>${esc(e.nophoto_name || "")}`}</div>`}
+              ${esc(e.kind_name)} ${esc(e.ref_no || "")}<br>${esc(e.user_name || e.login)} · ${dt(e.created_at).slice(11)}</div>`; }).join("") || '<span class="muted">그날 현장 기록이 없습니다.</span>'}</div></div>`;
+      document.querySelectorAll(".thumbs [data-e]").forEach((el) => { el.onclick = () => viewEvent(el.dataset.e, viewDash); });
+    } catch (e) { if (e.message) document.getElementById("db").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  };
+  document.getElementById("dr").onclick = load;
+  document.getElementById("dd").onchange = load;
+  load();
+}
+start();
+</script>
+</body>
+</html>
