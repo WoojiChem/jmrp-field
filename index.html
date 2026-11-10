@@ -79,7 +79,10 @@ const API = DEV ? DEV_API : PROD_API, KEY = DEV ? "fd_token_dev" : "fd_token";
 const $m = document.getElementById("main");
 let token = (() => { try { return localStorage.getItem(KEY); } catch (e) { return null; } })();
 const TAB0 = (() => { try { return new URLSearchParams(location.search).get("tab") || ""; } catch (e) { return ""; } })();   // ?tab=dash (앱 메뉴)
-let B = null, tab = TAB0 || "stock";
+// 앱 메뉴로 열기 (97): 주소 끝 #sso=<1분 · 1회용 표> — 읽자마자 주소에서 지움 (# 뒤는 서버 · 기록에 가지 않음)
+const SSO = (() => { try { const m = /^#sso=([0-9a-f]{20,100})$/.exec(location.hash || ""); if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  return m ? m[1] : ""; } catch (e) { return ""; } })();
+let B = null, tab = TAB0;                                     // 비면 처음 탭 = 경영 (관리자 · 결재) 또는 재고
 const store = (v) => { try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) { /* */ } };
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n.toLocaleString("ko-KR", { maximumFractionDigits: 3 }) : ""; };
@@ -113,6 +116,15 @@ function login(err) {
     catch (x) { if (x.message) login(x.message); }
   };
 }
+async function ssoStart() {                                   // 앱에서 열었으면 그 계정으로 로그인 (비밀번호 없이), 아니면 그대로
+  if (SSO) {
+    try { const r = await call("sso", { ticket: SSO });
+      if (r.ok) { token = r.token; store(token); }
+      else if (!token) { document.getElementById("devflag").hidden = !DEV; login(r.msg); return; }
+    } catch (e) { if (!token) { login(e.message || ""); return; } }
+  }
+  await start();
+}
 async function start() {
   document.getElementById("devflag").hidden = !DEV;
   if (!token) { login(); return; }
@@ -126,7 +138,7 @@ async function start() {
   if (B.can.eq) tabs.push(["eq", "🔧", "설비"]);
   tabs.push(["mine", "🗂", "내 기록"]);
   if (B.can.dash) tabs.unshift(["dash", "📊", "경영"]);
-  if (!tabs.some((x) => x[0] === tab)) tab = B.can.dash && !TAB0 ? "dash" : "stock";
+  if (!tab || !tabs.some((x) => x[0] === tab)) tab = B.can.dash ? "dash" : "stock";
   const nav = document.getElementById("tabs");
   nav.innerHTML = tabs.map(([k, i, t]) => `<button data-t="${k}"><b>${i}</b>${t}</button>`).join("");
   nav.hidden = false;
@@ -477,7 +489,7 @@ async function viewDash() {
   document.getElementById("dd").onchange = load;
   load();
 }
-start();
+ssoStart();
 </script>
 </body>
 </html>
