@@ -8,7 +8,8 @@
 <title>우지 현장</title>
 <!-- 현장 웹 (2026-11-10, JMRP 94_field_web.sql · Edge Function field-web): 재고 조회 · 입고 확인 · 설비 점검·고장 — 사진과 함께.
      비밀 없음: 로그인 · 역할 · 업무 규칙 · 기록은 모두 서버 (DB 함수).
-     2단계 (95_field_web2.sql): 생산 실적 (생산 역할) · 출하 확정 (창고 역할) — 앱과 같은 DB 함수 wo_complete · shp_post -->
+     2단계 (95_field_web2.sql): 생산 실적 (생산 역할) · 출하 확정 (창고 역할) — 앱과 같은 DB 함수 wo_complete · shp_post
+     2026-12-01 (223_field_day_actual.sql): 생산 탭 '하루 실적' (기본) — 그날 작업지시를 한 번에 (앱 익일 생산 지시 › [실적 넣기] 와 같은 규칙) -->
 <style>
   :root { --bg:#f3f5f8; --card:#fff; --ink:#1f2933; --muted:#66727f; --line:#d9dee4; --brand:#17365d; --brand2:#24507f;
           --ok:#1b7f4b; --warn:#b36b00; --bad:#c62828; --chip:#eef3f9; }
@@ -272,9 +273,88 @@ function rcvForm(x) {
     lot_no: document.getElementById("lot").value, remark: document.getElementById("rm").value }, e.target, (t) => viewRcv(t));
 }
 
-// ── 생산 실적 (95 — 앱과 같은 DB 함수 wo_complete) ──
-async function viewWo(note) {
-  $m.innerHTML = `${note ? `<div class="msg ok">${esc(note)}</div>` : ""}<div class="card"><h2>생산 실적 — 작업지시</h2>
+// ── 생산 실적: 하루 실적 (기본, 223) · 작업지시 하나씩 (95) ──
+let woMode = "day", dayD = "";
+function woSwitch() {
+  return `<div class="chips"><button id="md_day" class="${woMode === "day" ? "on" : ""}">하루 실적 (한 번에)</button>
+    <button id="md_one" class="${woMode === "one" ? "on" : ""}">작업지시 하나씩</button></div>`;
+}
+function bindWoSwitch() {
+  document.getElementById("md_day").onclick = () => { woMode = "day"; viewWo(); };
+  document.getElementById("md_one").onclick = () => { woMode = "one"; viewWo(); };
+}
+function viewWo(note) { return woMode === "day" ? viewDay(note) : viewWoOne(note); }
+
+// 하루 실적 (223 — 앱 익일 생산 지시 › [실적 넣기] 와 같은 규칙: 조제 먼저 · 포장, 양품 기본 = 남은 수량, 낱개 EA, 한 번에 저장 · 실패면 모두 안 됨)
+async function viewDay(note) {
+  if (!dayD) dayD = B.today;
+  $m.innerHTML = `${woSwitch()}${note ? `<div class="msg ok">${esc(note)}</div>` : ""}
+    <div class="card"><h2>하루 실적 — 그날 작업지시 한 번에</h2>
+      <label>생산일</label><input id="dd" type="date" value="${dayD}" max="${B.today}">
+      <div class="muted" style="margin-top:6px">양품 = 남은 수량이 미리 들어 있음. 다르게 만든 줄만 고치고, 안 한 줄은 0. 낱개 (EA) 로 넣어도 됩니다.</div></div>
+    <div id="dl"><div class="card muted">불러오는 중…</div></div>`;
+  bindWoSwitch();
+  document.getElementById("dd").onchange = (e) => { dayD = e.target.value || B.today; viewDay(); };
+  let r;
+  try { r = await api("day_list", { day: dayD }); }
+  catch (e) { if (e.message) document.getElementById("dl").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  const rows = r.rows || [];
+  const open = (x) => !x.counted && ["REL", "WIP", "CMP"].includes(x.status);
+  const per = (x) => Number(x.per_ea) || 0;
+  if (!rows.length) {
+    document.getElementById("dl").innerHTML = `<div class="card muted">${esc(dayD)} 작업지시가 없습니다 (앱 익일 생산 지시를 확정하면 작업지시가 생깁니다).</div>`;
+    return;
+  }
+  document.getElementById("dl").innerHTML = rows.map((x, i) => `<div class="card" data-i="${i}" style="${open(x) ? "" : "opacity:.55"}">
+      <div><span class="badge">${esc(x.kind)}</span> ${esc(x.wc_name || x.wc_code || "")} · WO ${x.wo_no} <span class="badge">${esc(x.status_name || x.status)}</span></div>
+      <div class="t" style="margin-top:4px"><b>${esc(x.fcode)}</b> ${esc(x.descre || "")}</div>
+      <div class="muted">지시 ${num(x.plan_qty)} · 이미 실적 ${num(x.completed_qty)} · 남음 ${num(x.remain_qty)} ${esc(x.um || "")}${per(x) ? ` · 1 ${esc(x.um)} = ${num(per(x))} EA` : ""}</div>
+      ${open(x) ? `<div class="row"><div><label>양품 (${esc(x.um || "")})</label><input class="g" type="number" inputmode="decimal" step="any" min="0" value="${Number(x.remain_qty) || 0}"></div>
+        ${per(x) ? `<div><label>낱개 (EA)</label><input class="e" type="number" inputmode="numeric" step="any" min="0" value="${Math.round((Number(x.remain_qty) || 0) * per(x))}"></div>` : ""}
+        <div><label>불량</label><input class="s" type="number" inputmode="decimal" step="any" min="0" placeholder="0"></div></div>`
+        : `<div class="msg err" style="margin:6px 0 0">${x.counted ? `실사 ${d(x.counted)} 에 포함 — 넣지 않음` : "릴리즈 전 — 앱에서 릴리즈한 뒤"}</div>`}</div>`).join("")
+    + `<div class="card"><h2>자동 차감 부품 (백플러시)</h2>${r.done ? `<div class="muted">이 날 이미 넣은 실적 ${r.done}건</div>` : ""}
+      <button type="button" class="btn2" id="pvb" style="width:100%">미리 보기</button><table class="kv" id="pv"></table>
+      <div id="msg" class="msg" hidden></div>${photoBox()}<button class="btn" id="sv">실적 저장</button></div>`;
+  bindPhotoBox();
+  const cards = [...document.querySelectorAll("#dl .card[data-i]")];
+  cards.forEach((c) => {
+    const x = rows[Number(c.dataset.i)], g = c.querySelector(".g"), e = c.querySelector(".e");
+    if (!g || !e) return;
+    g.oninput = () => { e.value = g.value === "" ? "" : Math.round(Number(g.value) * per(x)); };
+    e.oninput = () => { if (e.value === "") { g.value = ""; return; }
+      let q = Math.round(Number(e.value) / per(x) * 1e6) / 1e6;
+      if (Math.abs(q - Number(x.remain_qty)) <= 0.0005) q = Number(x.remain_qty);       // 반올림 차이 = 남은 양
+      g.value = q; };
+  });
+  const lines = () => cards.map((c) => { const x = rows[Number(c.dataset.i)], g = c.querySelector(".g"), s = c.querySelector(".s");
+    return g ? { wo_id: x.id, good: g.value || "0", scrap: (s && s.value) || "0", _x: x } : null; })
+    .filter((l) => l && (Number(l.good) > 0 || Number(l.scrap) > 0));
+  const plain = () => lines().map(({ _x, ...l }) => l);
+  const sv = document.getElementById("sv");
+  const count = () => { sv.textContent = `실적 저장 (${lines().length}줄)`; };
+  document.querySelectorAll("#dl input").forEach((el) => el.addEventListener("input", count)); count();
+  document.getElementById("pvb").onclick = async () => {
+    const t = document.getElementById("pv"); t.innerHTML = '<tr><td class="muted">계산 중…</td></tr>';
+    try { const p = await api("day_preview", { day: dayD, lines: plain() });
+      t.innerHTML = (p.comps || []).map((c) => { const bad = Number(c.after) < 0;
+        return `<tr style="${bad ? "background:#fff1c2" : ""}"><td>${esc(c.ccode)}<div class="muted">${esc(c.descre || "")}</div></td>
+          <td style="text-align:right"><b>${num(c.need)} ${esc(c.um || "")}</b><div class="muted">재고 ${num(c.stock)}${Number(c.made) ? ` + 오늘 ${num(c.made)}` : ""} → ${num(c.after)}</div></td></tr>`; }).join("")
+        || '<tr><td class="muted">자동 차감 부품 없음</td></tr>';
+      if (p.short) t.innerHTML += `<tr><td colspan="2" class="muted">노랑 = 저장 뒤 재고가 마이너스 (${p.short}개) — 막지는 않습니다. 기초재고 · 입고를 확인하세요.</td></tr>`;
+    } catch (e) { if (e.message) t.innerHTML = `<tr><td class="msg err">${esc(e.message)}</td></tr>`; }
+  };
+  sv.onclick = (ev) => {
+    const ls = lines();
+    if (!ls.length) { msg("양품 · 불량이 0 보다 큰 줄이 없습니다.", false); return; }
+    if (!confirm(`${dayD} 실적 ${ls.length}줄을 저장합니다 (조제 → 포장 순, 부품 자동 차감).\n저장할까요?`)) return;
+    save("day_add", { day: dayD, lines: plain() }, ev.target, (t) => viewDay(t));
+  };
+}
+
+// 작업지시 하나씩 (95 — 앱과 같은 DB 함수 wo_complete)
+async function viewWoOne(note) {
+  $m.innerHTML = `${woSwitch()}${note ? `<div class="msg ok">${esc(note)}</div>` : ""}<div class="card"><h2>생산 실적 — 작업지시</h2>
     <input id="q" placeholder="작업지시 번호 · 품목 · 작업장"></div><div class="card"><ul class="list" id="ls"><li class="muted">불러오는 중…</li></ul></div>`;
   const load = async (q) => {
     try { const r = await api("wo_list", { q });
@@ -285,6 +365,7 @@ async function viewWo(note) {
       document.querySelectorAll("#ls li[data-i]").forEach((li) => { li.onclick = () => woForm(r.find((x) => String(x.id) === li.dataset.i)); });
     } catch (e) { if (e.message) document.getElementById("ls").innerHTML = `<li class="msg err">${esc(e.message)}</li>`; }
   };
+  bindWoSwitch();
   let t0; document.getElementById("q").oninput = (e) => { clearTimeout(t0); t0 = setTimeout(() => load(e.target.value.trim()), 350); };
   load("");
 }
@@ -302,7 +383,7 @@ function woForm(x) {
     <label>자동 차감 부품 (백플러시)</label><table class="kv" id="bf"><tr><td class="muted">계산 중…</td></tr></table>
     <div class="muted" style="margin-top:6px">지시 수량을 넘는 실적은 UJI_InfoSys 앱에서만 올릴 수 있습니다.</div>
     ${photoBox()}<button class="btn" id="sv">실적 기록</button></div>`;
-  document.getElementById("bk").onclick = () => viewWo();
+  document.getElementById("bk").onclick = () => viewWoOne();
   bindPhotoBox();
   const gd = document.getElementById("gd"), sc = document.getElementById("sc");
   const pv = async () => {
@@ -314,7 +395,7 @@ function woForm(x) {
   let t0; [gd, sc].forEach((el) => { el.oninput = () => { clearTimeout(t0); t0 = setTimeout(pv, 400); }; });
   pv();
   document.getElementById("sv").onclick = (e) => save("wo_add", { wo_id: x.id, good: gd.value, scrap: sc.value, txn_dt: document.getElementById("dt").value,
-    lot_no: document.getElementById("lot").value, remark: document.getElementById("rm").value }, e.target, (t) => viewWo(t));
+    lot_no: document.getElementById("lot").value, remark: document.getElementById("rm").value }, e.target, (t) => viewWoOne(t));
 }
 
 // ── 출하 확정 (95 — 앱과 같은 DB 함수 shp_post) ──
