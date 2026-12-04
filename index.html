@@ -9,7 +9,8 @@
 <!-- 현장 웹 (2026-11-10, JMRP 94_field_web.sql · Edge Function field-web): 재고 조회 · 입고 확인 · 설비 점검·고장 — 사진과 함께.
      비밀 없음: 로그인 · 역할 · 업무 규칙 · 기록은 모두 서버 (DB 함수).
      2단계 (95_field_web2.sql): 생산 실적 (생산 역할) · 출하 확정 (창고 역할) — 앱과 같은 DB 함수 wo_complete · shp_post
-     2026-12-01 (223_field_day_actual.sql): 생산 탭 '하루 실적' (기본) — 그날 작업지시를 한 번에 (앱 익일 생산 지시 › [실적 넣기] 와 같은 규칙) -->
+     2026-12-01 (223_field_day_actual.sql): 생산 탭 '하루 실적' (기본) — 그날 작업지시를 한 번에 (앱 익일 생산 지시 › [실적 넣기] 와 같은 규칙)
+     2026-12-04 (242_inkjet_lot.sql): 하루 실적 줄마다 '잉크젯: 2612 LD' (용기 · 단상자 · 박스에 찍는 고객 형식 글 — 확정 지시에 저장한 글) -->
 <style>
   :root { --bg:#f3f5f8; --card:#fff; --ink:#1f2933; --muted:#66727f; --line:#d9dee4; --brand:#17365d; --brand2:#24507f;
           --ok:#1b7f4b; --warn:#b36b00; --bad:#c62828; --chip:#eef3f9; }
@@ -310,6 +311,7 @@ async function viewDay(note) {
   document.getElementById("dl").innerHTML = rows.map((x, i) => `<div class="card" data-i="${i}" style="${open(x) ? "" : "opacity:.55"}">
       <div><span class="badge">${esc(x.kind)}</span> ${esc(x.wc_name || x.wc_code || "")} · WO ${x.wo_no} <span class="badge">${esc(x.status_name || x.status)}</span></div>
       <div class="t" style="margin-top:4px"><b>${esc(x.fcode)}</b> ${esc(x.descre || "")}</div>
+      ${(r.ink || {})[x.id] ? `<div style="font-size:20px;font-weight:bold;color:#0d47a1;margin:4px 0">잉크젯: ${esc(r.ink[x.id])}</div>` : ""}
       <div class="muted">지시 ${num(x.plan_qty)} · 이미 실적 ${num(x.completed_qty)} · 남음 ${num(x.remain_qty)} ${esc(x.um || "")}${per(x) ? ` · 1 ${esc(x.um)} = ${num(per(x))} EA` : ""}</div>
       ${open(x) ? `<div class="row"><div><label>양품 (${esc(x.um || "")})</label><input class="g" type="number" ${qin(x.um)} min="0" value="${Number(x.remain_qty) || 0}"></div>
         ${per(x) ? `<div><label>낱개 (EA)</label><input class="e" type="number" inputmode="numeric" step="1" min="0" value="${Math.round((Number(x.remain_qty) || 0) * per(x))}"></div>` : ""}
