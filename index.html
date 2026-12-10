@@ -172,7 +172,7 @@ function bindPhotoBox() {
 function photoFields() {
   if (shots.length) return { photo_count: shots.length };
   const nr = document.getElementById("nr").value;
-  if (!nr) throw new Error("사진을 찍거나, 사진 없이 넘기는 사유를 고르세요.");
+  if (!nr) throw new Error("사진을 찍거나, 사진 없이 넘기는 사유를 선택하세요.");
   return { photo_count: 0, nophoto_reason: nr, nophoto_note: document.getElementById("nn").value };
 }
 async function decode(f) { if (window.createImageBitmap) { try { return await createImageBitmap(f, { imageOrientation: "from-image" }); } catch (e) { /* */ } }
