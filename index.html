@@ -153,10 +153,10 @@ function go(t) { tab = t; document.querySelectorAll("nav.tabs button").forEach((
 
 // ── 사진 · 사유 (모든 입력 공통) ──
 function photoBox() {
-  return `<label class="shot">📷 사진 찍기 · 고르기 (필수)<input type="file" id="ph" accept="image/*" capture="environment" multiple></label>
+  return `<label class="shot">📷 사진 찍기 · 선택 (필수)<input type="file" id="ph" accept="image/*" capture="environment" multiple></label>
     <div class="photos" id="phv"></div>
     <div id="nophoto"><label>사진 없이 넘기는 사유 (사진이 없을 때만)</label>
-      <select id="nr"><option value="">— 사진을 찍으면 고르지 않아도 됨 —</option>${B.reasons.map((r) => `<option value="${r.code}" data-n="${r.need_note ? 1 : 0}">${esc(r.name)}</option>`).join("")}</select>
+      <select id="nr"><option value="">— 사진을 찍으면 선택하지 않아도 됨 —</option>${B.reasons.map((r) => `<option value="${r.code}" data-n="${r.need_note ? 1 : 0}">${esc(r.name)}</option>`).join("")}</select>
       <input id="nn" placeholder="사유 내용" hidden maxlength="200"></div>`;
 }
 let shots = [];
