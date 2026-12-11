@@ -491,6 +491,7 @@ async function viewShp(note) {
 function shpForm(x) {
   const day = d(x.ship_dt) && d(x.ship_dt) <= B.today ? d(x.ship_dt) : B.today;
   const sh = x.lines.filter(shortOf).length;
+  const pt = (x.pallet && x.pallet.types) || [];   // 267: 같이 나가는 파레트 (DB 가 예전이면 칸 없음)
   $m.innerHTML = `<button class="back" id="bk">← 출하 목록</button><div class="card"><h2>출하 ${x.ship_no} 확정</h2>
     <div><b>${esc(x.customer_name || x.customer)}</b>${x.ship_to ? ` · ${esc(x.ship_to)}` : ""}</div>
     <div class="muted">출하 예정 ${d(x.ship_dt)}${x.ref_no ? " · 참조 " + esc(x.ref_no) : ""}${x.remark ? " · " + esc(x.remark) : ""}</div>
@@ -499,10 +500,19 @@ function shpForm(x) {
       <td style="text-align:right"><b>${num(l.qty)} ${esc(l.um || "")}</b><div class="muted" style="${shortOf(l) ? "color:var(--bad);font-weight:700" : ""}">재고 ${num(l.stock_qty)}</div></td></tr>`).join("")}</table>
     ${sh ? `<div class="msg err">재고가 모자란 줄이 ${sh}개 있습니다 — 그대로는 확정되지 않습니다.</div>` : ""}
     <label>출하일</label><input id="dt" type="date" value="${day}" max="${B.today}">
+    ${pt.length ? `<label>같이 나가는 파레트 (없으면 0 그대로)</label>
+    <div style="display:flex;gap:8px"><select id="pty" style="flex:2">${pt.map((t) => `<option value="${esc(t.ptype)}"${t.ptype === (x.pallet || {}).last ? " selected" : ""}>${esc(t.ptype)} ${esc(t.name || "")} (창고 ${num(t.on_hand)})</option>`).join("")}</select>
+      <input id="pqy" type="number" inputmode="numeric" min="0" max="9999" step="1" value="0" style="flex:1"></div>` : ""}
     ${photoBox()}<button class="btn" id="sv">출하 확정</button></div>`;
   document.getElementById("bk").onclick = () => viewShp();
   bindPhotoBox();
-  document.getElementById("sv").onclick = (e) => save("shp_add", { header_id: x.id, ship_dt: document.getElementById("dt").value }, e.target, (t) => viewShp(t));
+  document.getElementById("sv").onclick = (e) => {
+    const p = { header_id: x.id, ship_dt: document.getElementById("dt").value };
+    const q = document.getElementById("pqy"), n = q ? Math.floor(Number(q.value || 0)) : 0;
+    if (q && (!Number.isFinite(n) || n < 0)) { msg("파레트 수는 0 이상의 숫자로 넣으세요.", false); return; }
+    if (n > 0) p.pallets = [{ ptype: document.getElementById("pty").value, qty: n }];
+    save("shp_add", p, e.target, (t) => viewShp(t));
+  };
 }
 
 // ── 설비 ──
